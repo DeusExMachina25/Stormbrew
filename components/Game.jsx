@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { C, F, cl } from "../constants/tokens";
 import { CRISES, STRATEGIES, buildSchedule } from "../constants/gameData";
 import { RANDOM_EVENTS, NEWS_POOL } from "../constants/events";
@@ -51,6 +51,11 @@ export default function Game({ role, riskLevel, onMenu, onNextLevel }) {
   // ── per-week running accumulators (for cost breakdown) ──
   const [weekRevAcc, setWeekRevAcc] = useState(0);
   const [weekCostAcc, setWeekCostAcc] = useState(0);
+  const budgetRef = useRef(role.startingBudget);
+  const zRef = useRef(2.4);
+
+  useEffect(() => { budgetRef.current = budget; }, [budget]);
+  useEffect(() => { zRef.current = z; }, [z]);
 
   const schedule = useMemo(() => buildSchedule(riskLevel), [riskLevel]);
   const activeCrisisEntry = schedule.find(c => c.w === week && !resolved[c.id]);
@@ -78,8 +83,14 @@ export default function Game({ role, riskLevel, onMenu, onNextLevel }) {
     if (Math.random() < riskLevel.eventRate / 10) {
       const available = RANDOM_EVENTS.filter(e => !dismissedEvents.has(e.id));
       const pick = available[Math.floor(Math.random() * available.length)];
-      if (pick && randomEvents.length < riskLevel.maxSimulEvents) {
-        setRandomEvents(prev => [...prev.filter(e => e.id !== pick.id), pick]);
+      if (!pick) return;
+      let shouldPause = false;
+      setRandomEvents(prev => {
+        if (prev.length >= riskLevel.maxSimulEvents) return prev;
+        shouldPause = true;
+        return [...prev.filter(e => e.id !== pick.id), pick];
+      });
+      if (shouldPause) {
         setRunning(false);
         setPaused(true);
         if (pick.id.includes("suez") || pick.id.includes("istanbul") || pick.id.includes("beirut") || pick.id.includes("south_china")) {
@@ -87,44 +98,39 @@ export default function Game({ role, riskLevel, onMenu, onNextLevel }) {
         }
       }
     }
-  }, [week, running]);
+  }, [week, running, paused, dismissedEvents, riskLevel.eventRate, riskLevel.maxSimulEvents]);
 
   // Sim tick
   useEffect(() => {
     if (!running || paused || gameOver) return;
     const id = setInterval(() => {
-      const opex   = Math.round(2100 + (Math.random() - 0.4) * 800);
-      const rev    = Math.round(weeklyRevenue * 0.7 + (Math.random() - 0.4) * 3800);
+      const opex = Math.round(2100 + (Math.random() - 0.4) * 800);
+      const rev = Math.round(weeklyRevenue * 0.7 + (Math.random() - 0.4) * 3800);
       const orders = Math.round(1200 + Math.random() * 400);
-      const hold   = Math.round(400 + Math.random() * 200);
-      let   curZ   = 2.4;
-      let   newBudget = 0;
+      const hold = Math.round(400 + Math.random() * 200);
+      const nextZ = cl(zRef.current + (Math.random() - 0.515) * 0.12, 0.7, 3.8);
+      const nextBudget = cl(budgetRef.current - opex - orders - hold + rev, 1000, 999999);
 
       setWeek(w => { if (w >= riskLevel.weeks) { setRunning(false); return w; } return w + 1; });
-      setZ(prev => {
-        const next = cl(prev + (Math.random() - 0.515) * 0.12, 0.7, 3.8);
-        curZ = next;
-        if (next < 1.23) { setRunning(false); setGameOver(true); }
-        return next;
-      });
-      setBudget(prev => {
-        newBudget = cl(prev - opex - orders - hold + rev, 1000, 999999);
-        return newBudget;
-      });
+      if (nextZ < 1.23) { setRunning(false); setGameOver(true); }
+      zRef.current = nextZ;
+      budgetRef.current = nextBudget;
+      setZ(nextZ);
+      setBudget(nextBudget);
       setMorale(m => cl(m + (Math.random() - 0.5) * 4, 20, 100));
       setDisruptedRoutes(prev => prev.filter(() => Math.random() > 0.18));
       setGeoTension(t => cl(t + (Math.random() - 0.6) * 3, 0, 100));
 
       // Record history for analytics
-      setCashHistory(h => [...h, newBudget]);
-      setZHistory(h => [...h, curZ]);
+      setCashHistory(h => [...h, nextBudget]);
+      setZHistory(h => [...h, nextZ]);
       setCostBreakdown(bd => {
         const w = bd.length + 1;
-        return [...bd, { week: w, opex, holding: hold, orderCost: orders, crisis: 0, revenue: rev, netCash: newBudget, z: curZ, event: null }];
+        return [...bd, { week: w, opex, holding: hold, orderCost: orders, crisis: 0, revenue: rev, netCash: nextBudget, z: nextZ, event: null }];
       });
     }, 3000);
     return () => clearInterval(id);
-  }, [running, paused, gameOver, riskLevel, weeklyRevenue]);
+  }, [running, paused, gameOver, riskLevel.weeks, weeklyRevenue]);
 
   useEffect(() => {
     if (week >= riskLevel.weeks && !running && !gameOver) setGameOver(true);
@@ -132,7 +138,7 @@ export default function Game({ role, riskLevel, onMenu, onNextLevel }) {
 
   const handleRestart = useCallback(() => {
     setWeek(1); setRunning(false); setPaused(false); setZ(2.4);
-    setBudget(role.startingBudget); setResolved({}); setChosenOpts({});
+    setBudget(role.startingBudget); budgetRef.current = role.startingBudget; zRef.current = 2.4; setResolved({}); setChosenOpts({});
     setUnlocked([]); setDecisions(0); setGameOver(false);
     setFlashCities([]); setDisruptedRoutes([]); setExportRoutes([]);
     setRandomEvents([]); setDismissedEvents(new Set());
@@ -149,6 +155,7 @@ export default function Game({ role, riskLevel, onMenu, onNextLevel }) {
     setChosenOpts(c => ({ ...c, [activeCrisis.id]: opt }));
     setDecisions(d => d + 1);
     setPaused(false);
+    setRunning(true);
     setFlashCities([]);
     setDisruptedRoutes([]);
     const unlockMap = { hop_quarantine: "zScore", zythos: "fanChart", alps_closure: "density", eu_tariff: "zScore", cyber_attack: "density", singapore_customs: "zScore" };
@@ -163,7 +170,7 @@ export default function Game({ role, riskLevel, onMenu, onNextLevel }) {
     if (event.effect.revenue) setWeeklyRevenue(w => w + (event.effect.revenue || 0) * 0.4);
     setRandomEvents(prev => prev.filter(e => e.id !== event.id));
     setDismissedEvents(prev => new Set([...prev, event.id]));
-    if (randomEvents.filter(e => e.id !== event.id).length === 0) setPaused(false);
+    if (randomEvents.filter(e => e.id !== event.id).length === 0) { setPaused(false); setRunning(true); }
   }, [randomEvents]);
 
   const handleRandomDecline = useCallback((event) => {
@@ -172,7 +179,7 @@ export default function Game({ role, riskLevel, onMenu, onNextLevel }) {
     if (event.effect.routeBlock) setDisruptedRoutes(prev => [...new Set([...prev, event.effect.routeBlock])]);
     setRandomEvents(prev => prev.filter(e => e.id !== event.id));
     setDismissedEvents(prev => new Set([...prev, event.id]));
-    if (randomEvents.filter(e => e.id !== event.id).length === 0) setPaused(false);
+    if (randomEvents.filter(e => e.id !== event.id).length === 0) { setPaused(false); setRunning(true); }
   }, [randomEvents]);
 
   const handleLever = useCallback((lev) => {
