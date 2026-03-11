@@ -1,14 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { ArrowLeft, Shield } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 export default function LoginPage() {
   const [accessId, setAccessId] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const authTimeoutRef = useRef(null);
   const { scrollY } = useScroll();
+  const portalName = location.state?.portal || 'Stormcrow';
+  void motion;
+
+  useEffect(() => () => {
+    if (authTimeoutRef.current) clearTimeout(authTimeoutRef.current);
+  }, []);
 
   // Hyper-efficient Parallax transforms
   const yBg = useTransform(scrollY, [0, 1000], [0, 150]);
@@ -17,9 +25,9 @@ export default function LoginPage() {
   const handleLogin = (e) => {
     e.preventDefault();
     setIsAuthenticating(true);
-    setTimeout(() => {
+    authTimeoutRef.current = setTimeout(() => {
       setIsAuthenticating(false);
-      navigate('/');
+      navigate('/stormcrow', { replace: true, state: { portal: portalName } });
     }, 2000);
   };
 
@@ -53,7 +61,7 @@ export default function LoginPage() {
           className="w-full max-w-md relative"
         >
           <button 
-            onClick={() => navigate(-1)}
+            onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/')}
             className="flex items-center gap-2 text-slate-500 hover:text-[#A8BD44] hover:bg-white/5 px-3 py-2 -ml-3 rounded-lg transition-all mb-12 text-sm font-bold tracking-[0.2em] uppercase cursor-pointer"
           >
             <ArrowLeft size={16} />
@@ -66,7 +74,7 @@ export default function LoginPage() {
               <h1 className="text-3xl font-black tracking-tighter uppercase text-white">Secure Access</h1>
             </div>
             <p className="text-slate-400 font-medium leading-relaxed">
-              Stormcrow Environment. Unauthorized access is strictly prohibited.
+              {portalName} Environment. Unauthorized access is strictly prohibited.
             </p>
           </div>
 
@@ -113,7 +121,7 @@ export default function LoginPage() {
 
           <div className="mt-8 pt-8 border-t border-slate-800/50 text-center">
             <p className="text-[10px] uppercase tracking-[0.2em] text-slate-500 font-bold">
-              System: Table For 4 / Node: Stormcrow
+              System: Table For 4 / Node: {portalName}
             </p>
           </div>
         </motion.div>

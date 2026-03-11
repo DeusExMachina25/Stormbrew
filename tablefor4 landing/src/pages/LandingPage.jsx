@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 export default function LandingPage() {
   const navigate = useNavigate();
   const { scrollY } = useScroll();
+  void motion;
 
   // Hyper-efficient Parallax transforms (no heavy re-renders)
   const yBg = useTransform(scrollY, [0, 1000], [0, 200]);
@@ -175,7 +176,7 @@ export default function LandingPage() {
 
             {/* Stormcrow - Active Corporate State */}
             <motion.div 
-              onClick={() => navigate('/login')}
+              onClick={() => navigate('/login', { state: { portal: 'Stormcrow' } })}
               variants={springItemVariants} 
               className="relative p-8 border-2 border-slate-900 bg-slate-900 rounded-2xl flex flex-col h-[360px] justify-between group transition-all duration-500 hover:shadow-2xl hover:shadow-[#A8BD44]/20 overflow-hidden cursor-pointer"
             >
